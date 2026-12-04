@@ -320,11 +320,6 @@ jobs:
                 - **Patched versions:**
                   - ${patched}
                 
-                ### Source comparison
-                - Primary source: ${advFetched ? 'GitHub Security Advisories' : (nvdSource === 'NVD' ? 'NVD fallback' : 'Dependabot Alert data')}
-                - NVD lookup: ${nvdSource}
-                ${sourceComparison}
-
                 ### References
                 - Advisory: ${advisoryLink}
                 - Alert Link: ${alertUrl}
