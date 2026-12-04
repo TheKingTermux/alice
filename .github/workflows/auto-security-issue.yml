@@ -1,7 +1,5 @@
 name: Security PR
 
-# Processes Dependabot and Renovate PRs when the title/body indicates a security advisory.
-
 on:
   pull_request:
     types: [opened, synchronize, closed, reopened]
