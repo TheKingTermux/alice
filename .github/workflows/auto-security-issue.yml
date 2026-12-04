@@ -385,11 +385,6 @@ jobs:
             - **Patched versions:**
               - ${finalPatched}
             
-            ### Source check and comparison
-            - Primary data source: ${advisorySource}
-            - NVD lookup: ${nvdSource}
-            ${comparisonLines.join('\n            ')}
-
             ### References
             - Advisory: ${advisoryLink}
             - PR: ${process.env.PR_URL}

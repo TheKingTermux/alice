@@ -426,9 +426,6 @@ jobs:
               '- **Package:** `' + pkg + '`\n' +
               '- **Affected versions:**\n  ' + vulnRangeFormatted + '\n' +
               '- **Patched versions:**\n  ' + patchedFormatted + '\n\n' +
-              '### Source comparison\n' +
-              '- Primary source: ' + (nvdSource === 'NVD' && advisoryUrl.includes('nvd.nist.gov') ? 'NVD fallback' : 'GitHub Advisory / Dependabot Alert') + '\n' +
-              '- NVD lookup: ' + nvdSource + '\n' + sourceComparison + '\n\n' +
               '### References\n' +
               '- Advisory: ' + advisoryUrl + '\n' +
               '- Alert Link: ' + sourceUrl + '\n' +

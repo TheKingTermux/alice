@@ -325,11 +325,6 @@ jobs:
                 - **Patched versions:**
                   - ${patched}
                 
-                ### Source comparison
-                - Primary source: ${advFetched ? 'GitHub Security Advisories' : (nvdSource === 'NVD' ? 'NVD fallback' : 'Dependency Review data')}
-                - NVD lookup: ${nvdSource}
-                ${sourceComparison}
-
                 ### References
                 - Advisory: ${advisoryLink}
                 - PR: ${prUrl}
