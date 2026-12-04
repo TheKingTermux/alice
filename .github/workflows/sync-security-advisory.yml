@@ -161,6 +161,9 @@ jobs:
               // 3. TARIK DATA TERBARU DENGAN SISTEM FALLBACK (GHSA -> CVE -> Alert)
               // ========================================================
               let advData = null;
+              let nvdSource = 'Not queried';
+              let sourceComparison = '- No NVD comparison available.';
+              const referenceUrls = new Set();
               
               let advisoryUrl = ghsa ? `https://github.com/advisories/${ghsa}` : `https://nvd.nist.gov/vuln/detail/${cve}`;
               const advUrlMatch = oldBody.match(/- Advisory:\s*(https:\/\/[^\s]+)/i);
@@ -195,6 +198,84 @@ jobs:
                 } catch (err2) {
                   console.log(`❌ Jalur Fallback gagal: ${err2.message}`);
                 }
+              }
+
+              function collectReferences(data) {
+                (data.references || []).forEach(ref => {
+                  const url = typeof ref === 'string' ? ref : (ref.url || ref.html_url);
+                  if (url && /^https?:\/\//i.test(url)) referenceUrls.add(url);
+                });
+              }
+
+              function getNvdMetrics(data) {
+                const metrics = data.metrics || {};
+                const candidate = (metrics.cvssMetricV40 || metrics.cvssMetricV31 || metrics.cvssMetricV30 || metrics.cvssMetricV2 || [])[0];
+                if (!candidate) return { score: null, severity: null, vector: null };
+                const cvssData = candidate.cvssData || {};
+                return {
+                  score: cvssData.baseScore ?? candidate.impactScore ?? null,
+                  severity: cvssData.baseSeverity || candidate.baseSeverity || null,
+                  vector: cvssData.vectorString || null
+                };
+              }
+
+              if (advData) collectReferences(advData);
+
+              // Cross-check NVD whenever the ticket has a CVE; use NVD metadata if advisory/alert lookups failed.
+              if (cve && cve !== 'No CVE' && cve !== 'NO CVE') {
+                try {
+                  const nvdUrl = 'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=' + encodeURIComponent(cve);
+                  const nvdResponse = await fetch(nvdUrl, { headers: { 'Accept': 'application/json' } });
+                  if (nvdResponse.ok) {
+                    const nvdJson = await nvdResponse.json();
+                    const nvdData = nvdJson.vulnerabilities && nvdJson.vulnerabilities[0] ? nvdJson.vulnerabilities[0].cve : null;
+                    if (nvdData) {
+                      nvdSource = 'NVD';
+                      collectReferences({ references: nvdData.references || [] });
+                      const nvdMetrics = getNvdMetrics(nvdData);
+                      const nvdDesc = (nvdData.descriptions || []).find(d => d.lang === 'en');
+                      const nvdWeaknesses = (nvdData.weaknesses || []).flatMap(w => w.description || []).filter(d => d.lang === 'en').map(d => d.value).filter(Boolean);
+                      if (!advData) {
+                        if (nvdDesc && nvdDesc.value) descText = nvdDesc.value;
+                        severity = nvdMetrics.severity ? nvdMetrics.severity.toUpperCase() : severity;
+                        cvss = nvdMetrics.score !== null ? String(nvdMetrics.score) : cvss;
+                        vectorString = nvdMetrics.vector || vectorString;
+                        cweList = nvdWeaknesses.length ? [...new Set(nvdWeaknesses)].join(', ') : cweList;
+                        cve = nvdData.id || cve;
+                        title = 'Security Advisory: ' + pkg + ' (' + cve + ')';
+                        advisoryUrl = 'https://nvd.nist.gov/vuln/detail/' + cve;
+                        advData = {
+                          summary: title,
+                          description: descText,
+                          severity: severity,
+                          cve_id: cve,
+                          cvss: { score: nvdMetrics.score, vector_string: nvdMetrics.vector },
+                          cwes: [],
+                          vulnerabilities: [],
+                          references: (nvdData.references || []).map(ref => ref.url).filter(Boolean),
+                          html_url: advisoryUrl
+                        };
+                      } else {
+                        const ghCvss = advData.cvss_severities?.cvss_v4 || advData.cvss_severities?.cvss_v3 || advData.cvss || {};
+                        sourceComparison = [
+                          '- Severity: GitHub Advisory/Alert=' + (advData.severity || 'not listed') + '; NVD=' + (nvdMetrics.severity || 'not listed'),
+                          '- CVSS score: GitHub Advisory/Alert=' + (ghCvss.score ?? 'not listed') + '; NVD=' + (nvdMetrics.score ?? 'not listed'),
+                          '- CVSS vector: GitHub Advisory/Alert=' + (ghCvss.vector_string || ghCvss.vector || 'not listed') + '; NVD=' + (nvdMetrics.vector || 'not listed'),
+                          '- CVE: GitHub Advisory/Alert=' + (advData.cve_id || cve) + '; NVD=' + (nvdData.id || 'not listed')
+                        ].join('\n');
+                      }
+                    } else {
+                      nvdSource = 'No matching CVE found';
+                    }
+                  } else {
+                    nvdSource = 'HTTP ' + nvdResponse.status;
+                  }
+                } catch (nvdError) {
+                  nvdSource = 'Lookup failed: ' + nvdError.message;
+                  console.log(`⚠️ NVD lookup failed: ${nvdError.message}`);
+                }
+              } else {
+                nvdSource = 'Not queried: no CVE ID';
               }
 
               if (!advData) {
@@ -325,9 +406,15 @@ jobs:
             - **Patched versions:**
               - ${patched}
             
+            ### Source comparison
+            - Primary source: ${nvdSource === 'NVD' && advisoryUrl.includes('nvd.nist.gov') ? 'NVD fallback' : (sourceType === 'Alert' ? 'GitHub Security Advisory / Dependabot Alert' : 'GitHub Security Advisory')}
+            - NVD lookup: ${nvdSource}
+            ${sourceComparison}
+
             ### References
             - Advisory: ${advisoryUrl}
             - Alert Link: ${sourceUrl}
+            ${[...referenceUrls].map(url => `- ${url}`).join('\n            ') || '- No additional references returned by the sources.'}
             
             ---
             _Auto-generated from Dependabot Alert. Periksa Alert Link di atas untuk detail atau resolve masalah._`;
@@ -369,9 +456,15 @@ jobs:
             - **Patched versions:**
               - ${patched}
             
+            ### Source comparison
+            - Primary source: ${nvdSource === 'NVD' && advisoryUrl.includes('nvd.nist.gov') ? 'NVD fallback' : (sourceType === 'Alert' ? 'GitHub Security Advisory / Dependabot Alert' : 'GitHub Security Advisory')}
+            - NVD lookup: ${nvdSource}
+            ${sourceComparison}
+
             ### References
             - Advisory: ${advisoryUrl}
             - PR: ${sourceUrl}
+            ${[...referenceUrls].map(url => `- ${url}`).join('\n            ') || '- No additional references returned by the sources.'}
             
             ---
             _Auto-generated from ${botName}. Fix by removing or updating the vulnerable package in PR #${sourceNumber}._`;
