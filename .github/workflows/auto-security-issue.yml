@@ -1,5 +1,7 @@
 name: Security PR
 
+# Processes Dependabot and Renovate PRs when the title/body indicates a security advisory.
+
 on:
   pull_request:
     types: [opened, synchronize, closed, reopened]
@@ -12,8 +14,14 @@ permissions:
 jobs:
   process-security-pr:
     if: >
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      (github.event.pull_request.user.login == 'renovate[bot]' && (contains(github.event.pull_request.title, 'security') || contains(github.event.pull_request.body, 'GHSA-') || contains(github.event.pull_request.body, 'CVE-')))
+      (github.event.pull_request.user.login == 'dependabot[bot]' ||
+       github.event.pull_request.user.login == 'renovate[bot]') &&
+      (contains(github.event.pull_request.title, 'security') ||
+       contains(github.event.pull_request.title, 'Security') ||
+       contains(github.event.pull_request.body, 'GHSA-') ||
+       contains(github.event.pull_request.body, 'CVE-') ||
+       contains(github.event.pull_request.title, 'GHSA-') ||
+       contains(github.event.pull_request.title, 'CVE-'))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
@@ -79,6 +87,10 @@ jobs:
             let cweList = extractedCwe ? extractedCwe : 'N/A';
             let vulnRange = 'Unknown';
             let patched = 'None';
+            const referenceUrls = new Set();
+            let advisorySource = 'None';
+            let nvdSource = 'Not queried';
+            let comparisonLines = ['NVD comparison was not available.'];
 
             // ==========================================
             // STRATEGI FALLBACK ID: GHSA -> CVE
@@ -112,15 +124,110 @@ jobs:
                 }
               }
 
+              if (fetched) advisorySource = 'GitHub Security Advisories';
+
+              // NVD dipanggil jika ada CVE. Jika GHSA lookup gagal, NVD menjadi fallback.
+              // Jika GHSA berhasil, data NVD tetap diambil untuk perbandingan silang.
+              if (cve !== 'No CVE') {
+                try {
+                  const nvdUrl = `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(cve)}`;
+                  const nvdRes = await fetch(nvdUrl, { headers: { 'Accept': 'application/json' } });
+                  if (nvdRes.ok) {
+                    const nvdJson = await nvdRes.json();
+                    const nvdItem = nvdJson.vulnerabilities && nvdJson.vulnerabilities[0]
+                      ? nvdJson.vulnerabilities[0].cve : null;
+                    if (nvdItem) {
+                      nvdSource = 'NVD';
+                      collectNvdReferences(nvdItem);
+                      if (!fetched) {
+                        applyNvdData(nvdItem);
+                        fetched = true;
+                        advisorySource = 'NVD fallback';
+                      } else {
+                        comparisonLines = compareAdvisoryWithNvd(nvdItem);
+                      }
+                    } else {
+                      nvdSource = 'No matching CVE found';
+                    }
+                  } else {
+                    nvdSource = `HTTP ${nvdRes.status}`;
+                  }
+                } catch (nvdErr) {
+                  nvdSource = `Lookup failed: ${nvdErr.message}`;
+                  console.log(`⚠️ NVD lookup failed: ${nvdErr.message}`);
+                }
+              } else if (!fetched) {
+                nvdSource = 'Not queried: no CVE ID found';
+              }
+
               if (!fetched) {
-                console.log(`⚠️ Advisory API tidak menemukan data untuk GHSA/CVE terkait. Menggunakan data dasar PR.`);
+                console.log(`⚠️ GitHub Advisory dan NVD tidak menemukan data. Menggunakan data dasar PR.`);
               }
             } catch (err) {
-              console.log(`⚠️ Gagal fetch Public Advisory API: ${err.message}`);
+              console.log(`⚠️ Gagal fetch GitHub Advisory API: ${err.message}`);
             }
 
-            // Helper untuk memasukkan data dari API (Mendukung CVSS v3 & v4)
+            // GitHub Advisory: simpan URL referensi resmi yang tersedia.
+            function collectAdvisoryReferences(advData) {
+              const refs = advData.references || [];
+              refs.forEach(ref => {
+                const url = typeof ref === 'string' ? ref : (ref.url || ref.html_url);
+                if (url && /^https?:\/\//i.test(url)) referenceUrls.add(url);
+              });
+            }
+
+            function collectNvdReferences(cveData) {
+              (cveData.references || []).forEach(ref => {
+                if (ref.url && /^https?:\/\//i.test(ref.url)) referenceUrls.add(ref.url);
+              });
+            }
+
+            function getNvdMetrics(cveData) {
+              const metrics = cveData.metrics || {};
+              const candidate = (metrics.cvssMetricV40 || metrics.cvssMetricV31 || metrics.cvssMetricV30 ||
+                metrics.cvssMetricV2 || [])[0];
+              if (!candidate) return { score: null, severity: null, vector: null, version: null };
+              const data = candidate.cvssData || {};
+              return {
+                score: data.baseScore ?? candidate.impactScore ?? null,
+                severity: data.baseSeverity || candidate.baseSeverity || null,
+                vector: data.vectorString || null,
+                version: data.version || null
+              };
+            }
+
+            function applyNvdData(cveData) {
+              const metrics = getNvdMetrics(cveData);
+              const english = (cveData.descriptions || []).find(d => d.lang === 'en');
+              if (english && english.value) summaryDesc = english.value;
+              if (metrics.severity) severity = metrics.severity.toUpperCase();
+              if (metrics.score !== null) cvss = String(metrics.score);
+              if (metrics.vector) vectorString = metrics.vector;
+              if (cveData.id) cve = cveData.id.toUpperCase();
+              const weaknesses = (cveData.weaknesses || []).flatMap(w => w.description || [])
+                .filter(d => d.lang === 'en').map(d => d.value).filter(Boolean);
+              if (weaknesses.length) cweList = [...new Set(weaknesses)].join(', ');
+              if (title.startsWith('Security Update:')) {
+                title = `Security: ${severity !== 'UNKNOWN' ? severity : 'UNKNOWN'} - ${pkg} (${cve})`;
+              }
+            }
+
+            function compareAdvisoryWithNvd(cveData) {
+              const nvdMetrics = getNvdMetrics(cveData);
+              const nvdDesc = (cveData.descriptions || []).find(d => d.lang === 'en')?.value || 'Not published';
+              const findings = [];
+              findings.push(`- CVE: GitHub Advisory=${cve || 'not listed'}; NVD=${cveData.id || 'not listed'}`);
+              findings.push(`- Severity: GitHub Advisory=${severity || 'not listed'}; NVD=${nvdMetrics.severity || 'not listed'}`);
+              findings.push(`- CVSS score: GitHub Advisory=${cvss || 'not listed'}; NVD=${nvdMetrics.score ?? 'not listed'}`);
+              findings.push(`- CVSS vector: GitHub Advisory=${vectorString || 'not listed'}; NVD=${nvdMetrics.vector || 'not listed'}`);
+              const shortNvdDesc = nvdDesc.length > 500 ? nvdDesc.slice(0, 497) + '...' : nvdDesc;
+              findings.push(`- NVD description: ${shortNvdDesc}`);
+              return findings;
+            }
+
+            // Helper untuk memasukkan data dari GitHub Advisory (Mendukung CVSS v3 & v4)
             function applyAdvisoryData(advData) {
+              collectAdvisoryReferences(advData);
               if (advData.summary) title = advData.summary;
               if (advData.description) summaryDesc = advData.description;
               if (advData.severity) severity = advData.severity.toUpperCase();
@@ -280,9 +387,15 @@ jobs:
             - **Patched versions:**
               - ${finalPatched}
             
+            ### Source check and comparison
+            - Primary data source: ${advisorySource}
+            - NVD lookup: ${nvdSource}
+            ${comparisonLines.join('\n            ')}
+
             ### References
             - Advisory: ${advisoryLink}
             - PR: ${process.env.PR_URL}
+            ${[...referenceUrls].map(url => `- ${url}`).join('\n            ') || '- No additional references were returned by the advisory sources.'}
             
             ---
             _Auto-generated from ${botType} security PR. Fix by merging PR #${process.env.PR_NUMBER}._`;
