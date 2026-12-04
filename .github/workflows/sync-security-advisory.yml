@@ -406,11 +406,6 @@ jobs:
             - **Patched versions:**
               - ${patched}
             
-            ### Source comparison
-            - Primary source: ${nvdSource === 'NVD' && advisoryUrl.includes('nvd.nist.gov') ? 'NVD fallback' : (sourceType === 'Alert' ? 'GitHub Security Advisory / Dependabot Alert' : 'GitHub Security Advisory')}
-            - NVD lookup: ${nvdSource}
-            ${sourceComparison}
-
             ### References
             - Advisory: ${advisoryUrl}
             - Alert Link: ${sourceUrl}
@@ -456,11 +451,6 @@ jobs:
             - **Patched versions:**
               - ${patched}
             
-            ### Source comparison
-            - Primary source: ${nvdSource === 'NVD' && advisoryUrl.includes('nvd.nist.gov') ? 'NVD fallback' : (sourceType === 'Alert' ? 'GitHub Security Advisory / Dependabot Alert' : 'GitHub Security Advisory')}
-            - NVD lookup: ${nvdSource}
-            ${sourceComparison}
-
             ### References
             - Advisory: ${advisoryUrl}
             - PR: ${sourceUrl}
