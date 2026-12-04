@@ -13,7 +13,7 @@ jobs:
   process-security-pr:
     if: >
       github.event.pull_request.user.login == 'dependabot[bot]' ||
-      (github.event.pull_request.user.login == 'renovate[bot]' && contains(github.event.pull_request.title, 'security'))
+      (github.event.pull_request.user.login == 'renovate[bot]' && (contains(github.event.pull_request.title, 'security') || contains(github.event.pull_request.body, 'GHSA-') || contains(github.event.pull_request.body, 'CVE-')))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
