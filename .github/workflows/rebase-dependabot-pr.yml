@@ -1,4 +1,16 @@
-name: rebase pull requests
+name: Rebase Dependabot PRs
+
+on:
+  push:
+    branches:
+      - main
+  release:
+    types: [published]
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
 
 jobs:
   auto-rebase:
