@@ -108,10 +108,15 @@ jobs:
                 // 3. FETCH KE GITHUB ADVISORY API (DENGAN FALLBACK GHSA -> CVE)
                 // ==========================================
                 let advFetched = false;
+                let githubAdvisoryData = null;
+                let nvdSource = 'Not queried';
+                let sourceComparison = '- No NVD comparison available.';
+                const referenceUrls = new Set();
                 try {
                   if (ghsa) {
                     console.log(`\n🔍 Mengambil data resmi via GHSA: ${ghsa}...`);
                     const advResponse = await github.request('GET /advisories/{ghsa_id}', { ghsa_id: ghsa });
+                    githubAdvisoryData = advResponse.data;
                     applyAdvData(advResponse.data);
                     advFetched = true;
                   }
@@ -125,6 +130,7 @@ jobs:
                     const searchRes = await github.request('GET /advisories', { cve_id: cve });
                     if (searchRes.data && searchRes.data.length > 0) {
                       const data = searchRes.data[0];
+                      githubAdvisoryData = data;
                       if (data.ghsa_id) ghsa = data.ghsa_id.toUpperCase();
                       applyAdvData(data);
                       advFetched = true;
@@ -135,8 +141,72 @@ jobs:
                   }
                 }
 
+                function collectReferences(data) {
+                  (data.references || []).forEach(ref => {
+                    const url = typeof ref === 'string' ? ref : (ref.url || ref.html_url);
+                    if (url && /^https?:\/\//i.test(url)) referenceUrls.add(url);
+                  });
+                }
+
+                function getNvdMetrics(data) {
+                  const metrics = data.metrics || {};
+                  const candidate = (metrics.cvssMetricV40 || metrics.cvssMetricV31 || metrics.cvssMetricV30 || metrics.cvssMetricV2 || [])[0];
+                  if (!candidate) return { score: null, severity: null, vector: null };
+                  const cvssData = candidate.cvssData || {};
+                  return {
+                    score: cvssData.baseScore ?? candidate.impactScore ?? null,
+                    severity: cvssData.baseSeverity || candidate.baseSeverity || null,
+                    vector: cvssData.vectorString || null
+                  };
+                }
+
+                // NVD menjadi fallback ketika GitHub Advisory lookup tidak berhasil; bila berhasil, tetap lakukan cross-check.
+                if (cve && cve !== 'No CVE') {
+                  try {
+                    const nvdUrl = 'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=' + encodeURIComponent(cve);
+                    const nvdResponse = await fetch(nvdUrl, { headers: { 'Accept': 'application/json' } });
+                    if (nvdResponse.ok) {
+                      const nvdJson = await nvdResponse.json();
+                      const nvdData = nvdJson.vulnerabilities && nvdJson.vulnerabilities[0] ? nvdJson.vulnerabilities[0].cve : null;
+                      if (nvdData) {
+                        nvdSource = 'NVD';
+                        collectReferences({ references: nvdData.references || [] });
+                        const nvdMetrics = getNvdMetrics(nvdData);
+                        const nvdDesc = (nvdData.descriptions || []).find(d => d.lang === 'en');
+                        const nvdWeaknesses = (nvdData.weaknesses || []).flatMap(w => w.description || []).filter(d => d.lang === 'en').map(d => d.value).filter(Boolean);
+                        if (!advFetched) {
+                          if (nvdDesc && nvdDesc.value && (!summaryDesc || summaryDesc.endsWith('No description available.'))) summaryDesc = prIntro + nvdDesc.value;
+                          if (nvdMetrics.severity) severity = nvdMetrics.severity.toUpperCase();
+                          if (nvdMetrics.score !== null) cvss = String(nvdMetrics.score);
+                          if (nvdMetrics.vector) vectorString = nvdMetrics.vector;
+                          if (nvdWeaknesses.length) cweList = [...new Set(nvdWeaknesses)].join(', ');
+                          cve = nvdData.id || cve;
+                        } else {
+                          const gcvss = githubAdvisoryData && (githubAdvisoryData.cvss_severities?.cvss_v4 || githubAdvisoryData.cvss_severities?.cvss_v3 || githubAdvisoryData.cvss) || {};
+                          sourceComparison = [
+                            '- Severity: GitHub Advisory=' + ((githubAdvisoryData && githubAdvisoryData.severity) || 'not listed') + '; NVD=' + (nvdMetrics.severity || 'not listed'),
+                            '- CVSS score: GitHub Advisory=' + (gcvss.score ?? 'not listed') + '; NVD=' + (nvdMetrics.score ?? 'not listed'),
+                            '- CVSS vector: GitHub Advisory=' + (gcvss.vector_string || gcvss.vector || 'not listed') + '; NVD=' + (nvdMetrics.vector || 'not listed'),
+                            '- CVE: GitHub Advisory=' + ((githubAdvisoryData && githubAdvisoryData.cve_id) || cve) + '; NVD=' + (nvdData.id || 'not listed')
+                          ].join('\n');
+                        }
+                      } else {
+                        nvdSource = 'No matching CVE found';
+                      }
+                    } else {
+                      nvdSource = 'HTTP ' + nvdResponse.status;
+                    }
+                  } catch (nvdError) {
+                    nvdSource = 'Lookup failed: ' + nvdError.message;
+                    console.log('⚠️ NVD lookup failed: ' + nvdError.message);
+                  }
+                } else {
+                  nvdSource = 'Not queried: no CVE ID';
+                }
+
                 // Helper untuk menerapkan data dari API (Mendukung CVSS v3 & v4)
                 function applyAdvData(advData) {
+                  collectReferences(advData);
                   title = advData.summary ? advData.summary : title;
                   summaryDesc = advData.description ? (prIntro + advData.description) : summaryDesc;
                   severity = advData.severity ? advData.severity.toUpperCase() : severity;
@@ -255,9 +325,15 @@ jobs:
                 - **Patched versions:**
                   - ${patched}
                 
+                ### Source comparison
+                - Primary source: ${advFetched ? 'GitHub Security Advisories' : (nvdSource === 'NVD' ? 'NVD fallback' : 'Dependency Review data')}
+                - NVD lookup: ${nvdSource}
+                ${sourceComparison}
+
                 ### References
                 - Advisory: ${advisoryLink}
                 - PR: ${prUrl}
+                ${[...referenceUrls].map(url => `- ${url}`).join('\n                ') || '- No additional references returned by the sources.'}
                 
                 ---
                 _Auto-generated from ${botType}. Fix by removing or updating the vulnerable package in PR #${prNumber}._`;
