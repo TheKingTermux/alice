@@ -291,11 +291,27 @@ jobs:
               cve = advData.cve_id || cve;
               advisoryUrl = advData.html_url || advData.url || advisoryUrl;
               
-              if (advData.cvss && advData.cvss.score) cvss = advData.cvss.score.toString();
-              if (advData.cvss && advData.cvss.vector_string) {
-                vectorString = advData.cvss.vector_string;
-              } else if (advData.cvss && advData.cvss.vector) {
-                vectorString = advData.cvss.vector;
+              // Match /resync: GitHub may publish CVSS only under cvss_severities.
+              // Prefer v4, then v3, and finally the legacy cvss field.
+              let targetCvssObj = null;
+              if (advData.cvss_severities) {
+                const cvssV4 = advData.cvss_severities.cvss_v4;
+                const cvssV3 = advData.cvss_severities.cvss_v3;
+                if (cvssV4 && (cvssV4.score != null || cvssV4.vector_string || cvssV4.vector)) {
+                  targetCvssObj = cvssV4;
+                } else if (cvssV3 && (cvssV3.score != null || cvssV3.vector_string || cvssV3.vector)) {
+                  targetCvssObj = cvssV3;
+                }
+              }
+              if (!targetCvssObj && advData.cvss) targetCvssObj = advData.cvss;
+
+              if (targetCvssObj && targetCvssObj.score != null) {
+                cvss = targetCvssObj.score.toString();
+              }
+              if (targetCvssObj && targetCvssObj.vector_string) {
+                vectorString = targetCvssObj.vector_string;
+              } else if (targetCvssObj && targetCvssObj.vector) {
+                vectorString = targetCvssObj.vector;
               }
 
               if (advData.cwes && advData.cwes.length > 0) {
