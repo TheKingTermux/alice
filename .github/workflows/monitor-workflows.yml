@@ -1,7 +1,7 @@
 name: Monitor Semua Workflow
 on:
   workflow_run:
-    workflows: 
+    workflows:
       - "Codeowners merging"
       - "Monitor Pull Requests"
       - "Monitor Issues"
@@ -23,42 +23,43 @@ jobs:
     steps:
       - name: Atur Format Notifikasi Berdasarkan Karakter Fatui
         id: format
+        env:
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
+          WF_NAME_RAW: ${{ github.event.workflow_run.name }}
+          BRANCH_NAME: ${{ github.event.workflow_run.head_branch }}
+          REPO_NAME_RAW: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          WF_LOG_URL_RAW: ${{ github.event.workflow_run.html_url }}
+          RUN_NUM: ${{ github.event.workflow_run.run_number }}
         run: |
-          CONCLUSION="${{ github.event.workflow_run.conclusion }}"
-          TRIGGER_EVENT="${{ github.event.workflow_run.event }}"
-          WF_NAME_RAW="${{ github.event.workflow_run.name }}"
-
           # =================================================================
           # FILTER ANTI-SPAM: JIKA STATUSNYA "SKIPPED", BATALKAN KIRIM NOTIFIKASI
           # =================================================================
           if [ "$CONCLUSION" = "skipped" ]; then
             echo "🚫 Workflow '$WF_NAME_RAW' dilewati (skipped). Menghentikan proses pengiriman notifikasi..."
-            echo "SHOULD_SEND=false" >> $GITHUB_OUTPUT
+            echo "SHOULD_SEND=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          echo "SHOULD_SEND=true" >> $GITHUB_OUTPUT
+          echo "SHOULD_SEND=true" >> "$GITHUB_OUTPUT"
+          echo "CONCLUSION=$CONCLUSION" >> "$GITHUB_OUTPUT"
 
           # Pengaman nama cabang branch jika kosong (seperti pada event schedule)
-          BRANCH_NAME="${{ github.event.workflow_run.head_branch }}"
           if [ -z "$BRANCH_NAME" ] || [ "$BRANCH_NAME" = "null" ]; then
             BRANCH_NAME="main"
           fi
 
-          REPO_NAME_RAW="${{ github.repository }}"
-          REPO_URL_COMPLETE="${{ github.server_url }}/$REPO_NAME_RAW/tree/$BRANCH_NAME"
-          WF_LOG_URL_RAW="${{ github.event.workflow_run.html_url }}"
-          RUN_NUM="${{ github.event.workflow_run.run_number }}"
+          REPO_URL_COMPLETE="$SERVER_URL/$REPO_NAME_RAW/tree/$BRANCH_NAME"
 
           if [ "$CONCLUSION" = "success" ]; then
             # =================================================================
             # VARIANT 1: --- STRUKTUR EMBED FIELDS COLUMBINA CHAN (SUKSES) ---
             # =================================================================
-            echo "TARGET_WEBHOOK=${{ secrets.DISCORD_WEBHOOK }}" >> $GITHUB_OUTPUT
-            echo "TITLE=♫~ Ah, keharmonisan yang indah..." >> $GITHUB_OUTPUT
-            echo "DESC=Semuanya berjalan dengan sangat damai, bagai melodi yang mengalun tanpa cela... Alur kerjamu menari dengan sempurna hari ini.~" >> $GITHUB_OUTPUT
-            echo "COLOR=16764142" >> $GITHUB_OUTPUT
-            echo "FOOTER=🕊️ 'Tidurlah dengan damai, biarkan malam menghapus air matamu...'" >> $GITHUB_OUTPUT
+            echo "TITLE=♫~ Ah, keharmonisan yang indah..." >> "$GITHUB_OUTPUT"
+            echo "DESC=Semuanya berjalan dengan sangat damai, bagai melodi yang mengalun tanpa cela... Alur kerjamu menari dengan sempurna hari ini.~" >> "$GITHUB_OUTPUT"
+            echo "COLOR=16764142" >> "$GITHUB_OUTPUT"
+            echo "FOOTER=🕊️ 'Tidurlah dengan damai, biarkan malam menghapus air matamu...'" >> "$GITHUB_OUTPUT"
             
             if [ "$TRIGGER_EVENT" = "schedule" ]; then POETIC_TRIGGER="⏰ Takdir waktu yang berputar rutin (Penjadwalan Otomatis)";
             elif [ "$TRIGGER_EVENT" = "workflow_dispatch" ]; then POETIC_TRIGGER="🖐️ Sentuhan jemarimu yang menggerakkan takdir (Eksekusi Manual)";
@@ -88,11 +89,10 @@ jobs:
             # =================================================================
             # VARIANT 2: --- STRUKTUR EMBED FIELDS ARLECCHINO FATHER (GAGAL) ---
             # =================================================================
-            echo "TARGET_WEBHOOK=${{ secrets.DISCORD_WEBHOOK_FAIL }}" >> $GITHUB_OUTPUT
-            echo "TITLE=🩸 Laporan Kegagalan: House of the Hearth" >> $GITHUB_OUTPUT
-            echo "DESC=Ada gangguan serius pada sistem kita. Salah satu alur kerja gagal menyelesaikan tugasnya di bawah pengawasanku. Setiap kesalahan harus dievaluasi dengan tegas. Jangan biarkan kelalaian konyol ini terulang kembali!" >> $GITHUB_OUTPUT
-            echo "COLOR=10038562" >> $GITHUB_OUTPUT
-            echo "FOOTER=🐦‍⬛ 'Di dalam kegelapan, kedisiplinan adalah satu-satunya cahaya yang tersisa.'" >> $GITHUB_OUTPUT
+            echo "TITLE=🩸 Laporan Kegagalan: House of the Hearth" >> "$GITHUB_OUTPUT"
+            echo "DESC=Ada gangguan serius pada sistem kita. Salah satu alur kerja gagal menyelesaikan tugasnya di bawah pengawasanku. Setiap kesalahan harus dievaluasi dengan tegas. Jangan biarkan kelalaian konyol ini terulang kembali!" >> "$GITHUB_OUTPUT"
+            echo "COLOR=10038562" >> "$GITHUB_OUTPUT"
+            echo "FOOTER=🐦‍⬛ 'Di dalam kegelapan, kedisiplinan adalah satu-satunya cahaya yang tersisa.'" >> "$GITHUB_OUTPUT"
             
             if [ "$TRIGGER_EVENT" = "schedule" ]; then POETIC_TRIGGER="⚙️ Siklus mesin rutin yang terjadwal otomatis";
             elif [ "$TRIGGER_EVENT" = "workflow_dispatch" ]; then POETIC_TRIGGER="♟️ Perintah manual langsung darimu (Bypass Prosedur)";
@@ -121,14 +121,27 @@ jobs:
 
       - name: Kirim Notifikasi Aman via JQ
         if: steps.format.outputs.SHOULD_SEND == 'true'
+        env:
+          TITLE: ${{ steps.format.outputs.TITLE }}
+          DESC: ${{ steps.format.outputs.DESC }}
+          COLOR: ${{ steps.format.outputs.COLOR }}
+          FOOTER: ${{ steps.format.outputs.FOOTER }}
+          CONCLUSION: ${{ steps.format.outputs.CONCLUSION }}
+          DISCORD_WEBHOOK_SUCCESS: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_WEBHOOK_FAILURE: ${{ secrets.DISCORD_WEBHOOK_FAIL }}
         run: |
           FIELDS_DATA=$(cat fields_payload.json)
+          if [ "$CONCLUSION" = "success" ]; then
+            WEBHOOK_URL="$DISCORD_WEBHOOK_SUCCESS"
+          else
+            WEBHOOK_URL="$DISCORD_WEBHOOK_FAILURE"
+          fi
 
           jq -n \
-            --arg title "${{ steps.format.outputs.TITLE }}" \
-            --arg desc "${{ steps.format.outputs.DESC }}" \
-            --arg color "${{ steps.format.outputs.COLOR }}" \
-            --arg footer_text "${{ steps.format.outputs.FOOTER }}" \
+            --arg title "$TITLE" \
+            --arg desc "$DESC" \
+            --arg color "$COLOR" \
+            --arg footer_text "$FOOTER" \
             --argjson fields "$FIELDS_DATA" \
             '{
               embeds: [{
@@ -143,4 +156,4 @@ jobs:
           curl -H "Content-Type: application/json" \
                -X POST \
                -d @payload.json \
-               "${{ steps.format.outputs.TARGET_WEBHOOK }}"
+               "$WEBHOOK_URL"
