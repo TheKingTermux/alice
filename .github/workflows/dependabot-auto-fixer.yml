@@ -99,6 +99,7 @@ jobs:
           TRIGGERED_COUNT: ${{ steps.patrol_task.outputs.triggered_count }}
           TRIGGERED_TEXT: ${{ steps.patrol_task.outputs.triggered_text }}
           NOFIX_TEXT: ${{ steps.patrol_task.outputs.nofix_text }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           DESC="🌿 **Laporan Pemantauan Awal (Fase 1: Pemicuan)**"$'\n\n'"Perintah perbaikan telah disebar ke dahan-dahan kode."
           FOOTER_TEXT="🍃 Obat telah disebar. Menunggu guru Tighnari mengevaluasi..."
@@ -106,7 +107,7 @@ jobs:
           jq -n \
             --arg title "🍃 Collei's Forest Patrol (Trigger Fixes)" \
             --arg desc "$DESC" \
-            --arg repo "${{ github.repository }}" \
+            --arg repo "$REPOSITORY" \
             --arg total "${TOTAL_ALERTS:-0}" \
             --arg t_count "${TRIGGERED_COUNT:-0}" \
             --arg t_text "$TRIGGERED_TEXT" \
@@ -204,6 +205,7 @@ jobs:
           DISCORD_URL: ${{ secrets.DISCORD_WEBHOOK_PATROL }}
           FAILED_COUNT: ${{ steps.check_task.outputs.failed_count }}
           FAILED_TEXT: ${{ steps.check_task.outputs.failed_text }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           DESC="🌿 **Laporan Evaluasi Hutan Avidya (Fase 2: Hasil Respons)**"$'\n\n'"Pemeriksaan susulan setelah jeda 5 menit selesai."
           FOOTER_TEXT="🍃 Jika ada kendala otomatisasi, periksa dependensi secara manual."
@@ -211,7 +213,7 @@ jobs:
           jq -n \
             --arg title "🏹 Tighnari's Forest Patrol (Evaluation Result)" \
             --arg desc "$DESC" \
-            --arg repo "${{ github.repository }}" \
+            --arg repo "$REPOSITORY" \
             --arg f_count "${FAILED_COUNT:-0}" \
             --arg f_text "$FAILED_TEXT" \
             --arg footer "$FOOTER_TEXT" \
