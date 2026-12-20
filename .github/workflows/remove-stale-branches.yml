@@ -31,6 +31,7 @@ jobs:
           DISCORD_URL: ${{ secrets.DISCORD_WEBHOOK_PRUNE }}
           EVENT_NAME: ${{ github.event_name }}
           ACTOR: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           echo "🌿 =========================================="
           echo " 🍃 Terminal Kesadaran Irminsul: Aktif"
@@ -46,7 +47,7 @@ jobs:
           OPEN_PR_BRANCHES=$(curl -s \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/repos/${{ github.repository }}/pulls?state=open&per_page=100" \
+            "https://api.github.com/repos/$REPOSITORY/pulls?state=open&per_page=100" \
             | jq -r '.[].head.ref')
 
           DELETED_COUNT=0
@@ -102,7 +103,7 @@ jobs:
               --arg title "🌿 Pembersihan Dahan Irminsul Berkala" \
               --arg desc "$DESC" \
               --arg deleted_val "$FIELD_VAL" \
-              --arg repo "${{ github.repository }}" \
+              --arg repo "$REPOSITORY" \
               --arg trigger_name "$FIELD_TRIGGER_NAME" \
               --arg trigger_val "$FIELD_TRIGGER_VALUE" \
               --arg footer_text "💎 'Pengetahuan adalah kekuatan, bersihkan memori yang membebani.'" \
