@@ -528,6 +528,7 @@ jobs:
           SYNCED: ${{ steps.sync_task.outputs.synced }}
           CLOSED_COUNT: ${{ steps.sync_task.outputs.closed_count }}
           FAILED: ${{ steps.sync_task.outputs.failed }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           DESC="📖 **Laporan Penyelarasan Akademiya**"$'\n\n'"Pembaruan arsip selesai. Fakta dan logika telah diperbarui."
           
@@ -540,7 +541,7 @@ jobs:
           jq -n \
             --arg title "Base Data Synchronization Processed" \
             --arg desc "$DESC" \
-            --arg repo "${{ github.repository }}" \
+            --arg repo "$REPOSITORY" \
             --arg total "${TOTAL_ISSUES:-0}" \
             --arg updated "${UPDATED:-0}" \
             --arg synced "${SYNCED:-0}" \
