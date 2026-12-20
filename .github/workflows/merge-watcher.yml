@@ -24,15 +24,12 @@ jobs:
         id: fetch_pr
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          REPOSITORY: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
         run: |
-          # 1. Tentukan nomor PR secara dinamis dari berbagai jenis event (termasuk comment/review)
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            PR_NUM="${{ github.event.pull_request.number }}"
-          elif [ "${{ github.event_name }}" = "pull_request_review" ]; then
-            PR_NUM="${{ github.event.pull_request.number || github.event.review.pull_request.number }}"
-          else
-            PR_NUM="${{ github.event.issue.number }}"
-          fi
+          # Nomor PR dan konteks event diteruskan melalui env, bukan disisipkan ke skrip.
+          PR_NUM="$PR_NUMBER"
 
           echo "Memeriksa status riwayat untuk PR #$PR_NUM..."
 
@@ -45,7 +42,7 @@ jobs:
             PR_DATA=$(curl -s \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
               -H "Accept: application/vnd.github.v3+json" \
-              "https://api.github.com/repos/${{ github.repository }}/pulls/$PR_NUM")
+              "https://api.github.com/repos/$REPOSITORY/pulls/$PR_NUM")
 
             IS_MERGED=$(echo "$PR_DATA" | jq -r '.merged // false')
             PR_STATE=$(echo "$PR_DATA" | jq -r '.state // "open"')
@@ -63,12 +60,14 @@ jobs:
           FILES=$(echo "$PR_DATA" | jq -r '.changed_files // "1"')
           BRANCH=$(echo "$PR_DATA" | jq -r '.head.ref // "main"')
           TITLE=$(echo "$PR_DATA" | jq -r '.title // "Proposal Transaksi PR"')
-          HTML_URL=$(echo "$PR_DATA" | jq -r '.html_url // "${{ github.server_url }}/$GITHUB_REPOSITORY/pull/$PR_NUM"')
+          HTML_URL=$(echo "$PR_DATA" | jq -r --arg fallback_url "$SERVER_URL/$REPOSITORY/pull/$PR_NUM" '.html_url // $fallback_url')
 
           echo "TOTAL_COMMITS=$COMMITS" >> $GITHUB_ENV
           echo "CHANGED_FILES=$FILES" >> $GITHUB_ENV
           echo "PR_BRANCH=$BRANCH" >> $GITHUB_ENV
-          echo "PR_TITLE=$TITLE" >> $GITHUB_ENV
+          # Base64 mencegah newline judul PR menyisipkan variabel tambahan ke GITHUB_ENV.
+          TITLE_B64=$(printf '%s' "$TITLE" | base64 -w 0)
+          echo "PR_TITLE_B64=$TITLE_B64" >> "$GITHUB_ENV"
           echo "PR_HTML_URL=$HTML_URL" >> $GITHUB_ENV
           echo "PR_NUMBER=$PR_NUM" >> $GITHUB_ENV
           echo "PR_IS_MERGED=$IS_MERGED" >> $GITHUB_ENV
@@ -99,12 +98,15 @@ jobs:
         if: steps.format.outputs.should_send == 'true'
         env:
           DISCORD_URL: ${{ secrets.DISCORD_WEBHOOK_PR }}
+          ACTOR: ${{ github.actor }}
+          SERVER_URL: ${{ github.server_url }}
         run: |
           if [ -z "$DISCORD_URL" ]; then echo "Error: DISCORD_WEBHOOK_PR kosong!"; exit 1; fi
           
-          USER_ACTOR="${{ github.actor }}"
+          USER_ACTOR="$ACTOR"
+          PR_TITLE=$(printf '%s' "$PR_TITLE_B64" | base64 --decode)
           COMMENT_TEXT="Transaksi proposal draf telah ditutup di Jade Chamber."
-          REPO_URL="${{ github.server_url }}/$GITHUB_REPOSITORY/tree/$PR_BRANCH"
+          REPO_URL="$SERVER_URL/$GITHUB_REPOSITORY/tree/$PR_BRANCH"
           STAT_BOX="🔢 ${TOTAL_COMMITS} commits"$'\n'"📂 ${CHANGED_FILES} files"
           FORMATTED_COMMENT=$(printf '```\n%s\n```' "$COMMENT_TEXT")
 
@@ -128,7 +130,7 @@ jobs:
                 description: $desc,
                 color: ($color | tonumber),
                 fields: [
-                  { name: "🏰 Lokasi Pemeriksaan", value: ("[" + $repo_name + " (" + $branch + ")](" + $repo_url + ")"), inline: false },
+                  { name: "🏰 Lokasi Pemeriksaan", value: ("[" + $repo_name + " (" + $branch + ")] (" + $repo_url + ")"), inline: false },
                   { name: "💼 Judul Perjanjian PR", value: ("[*Nomor Berkas: " + $doc_num + "*](" + $doc_url + ")"), inline: false },
                   { name: "📝 Isi Ulasan / Isi Komentar", value: $body, inline: false },
                   { name: "📊 Ringkasan Berkas", value: $stats, inline: true },
