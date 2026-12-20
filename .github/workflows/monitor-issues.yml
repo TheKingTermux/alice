@@ -15,15 +15,21 @@ jobs:
     if: github.event.issue.pull_request == null
     steps:
       - name: Kirim Notifikasi Sandiwara Ruang Sidang via JQ
+        env:
+          REPO_NAME: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          ACTOR: ${{ github.actor }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          DISCORD_WEBHOOK_COMMENTS: ${{ secrets.DISCORD_WEBHOOK_COMMENTS }}
+          DISCORD_WEBHOOK_ISSUES: ${{ secrets.DISCORD_WEBHOOK_ISSUES }}
         run: |
-          REPO_NAME="${{ github.repository }}"
-          REPO_URL="${{ github.server_url }}/$REPO_NAME"
-          EVENT_NAME="${{ github.event_name }}"
-          ACTION="${{ github.event.action }}"
-          ISSUE_TITLE="${{ github.event.issue.title }}"
-          ISSUE_NUM="#${{ github.event.issue.number }}"
-          ISSUE_URL="${{ github.event.issue.html_url }}"
-          ACTOR="${{ github.actor }}"
+          REPO_URL="$SERVER_URL/$REPO_NAME"
+          ISSUE_NUM="#$ISSUE_NUMBER"
 
           INDEX=$((RANDOM % 4))
 
@@ -36,13 +42,13 @@ jobs:
               NEUVI_DIALOG="Penyelesaian berkas ini adalah hasil dari evaluasi yang matang, bukan sekadar pertunjukan teater. Tuntutan oleh \`$ACTOR\` ditutup, dan keharmonisan sistem telah dipulihkan sebagaimana mestinya."
             fi
           else
-            if [ $INDEX -eq 0 ]; then
+            if [ "$INDEX" -eq 0 ]; then
               FURINA_DIALOG="Astaga! Seseorang baru saja mengirimkan surat kesaksian rahasia di tengah jalannya sidang! Lihat ini, \`$ACTOR\` berani menyuarakan pendapatnya langsung di panggung utamaku! Drama ini semakin menarik!~"
               NEUVI_DIALOG="Garda keamanan tidak perlu melakukan intervensi. Saksi \`$ACTOR\` memiliki hak menambahkan bukti baru pada perkara $ISSUE_NUM. Mari kita pelajari dokumen argumen ini secara rasional."
-            elif [ $INDEX -eq 1 ]; then
+            elif [ "$INDEX" -eq 1 ]; then
               FURINA_DIALOG="Tunggu, hentikan musiknya! Jangan billing orang bernama \`$ACTOR\` ini berniat merebut sorotan lampu panggung dariku dengan komentar tambahan itu?! Neuvillette, lakukan sesuatu!"
               NEUVI_DIALOG="Duduklah kembali di kursimu, Lady Furina. Apa yang dilakukan \`$ACTOR\` adalah bagian dari diskusi sehat. Biarkan saya menelaah isi dari ulasan tersebut tanpa gangguan."
-            elif [ $INDEX -eq 2 ]; then
+            elif [ "$INDEX" -eq 2 ]; then
               FURINA_DIALOG="Eh? T-tunggu sebentar... Apa maksud dari kalimat rumit yang diketik oleh \`$ACTOR\` ini? Sulit dimengerti! Tapi sebagai Archon yang bijaksana, tentu saja aku... ehem, pura-pura paham!"
               NEUVI_DIALOG="*Helaan napas berat...* Jika Anda membaca dengan teliti, \`$ACTOR\` sedang memberikan ulasan teknis yang krusial untuk perbaikan bug. Saya akan merangkum esensinya untuk Anda."
             else
@@ -52,7 +58,6 @@ jobs:
           fi
 
           if [ "$EVENT_NAME" = "issue_comment" ]; then
-            COMMENT_BODY="${{ github.event.comment.body }}"
             FIELD_NAME="📄 Isi Kesaksian / Komentar"
             FIELD_VALUE="\`\`\`\n$COMMENT_BODY\n\`\`\`"
           else
@@ -87,7 +92,7 @@ jobs:
               }]
             }' > furina_msg.json
 
-          curl -H "Content-Type: application/json" -X POST -d @furina_msg.json "${{ secrets.DISCORD_WEBHOOK_COMMENTS }}"
+          curl -H "Content-Type: application/json" -X POST -d @furina_msg.json "$DISCORD_WEBHOOK_COMMENTS"
 
           # Jeda 1 detik demi stabilitas urutan chat di Discord
           sleep 1
@@ -116,4 +121,4 @@ jobs:
               }]
             }' > neuvi_msg.json
 
-          curl -H "Content-Type: application/json" -X POST -d @neuvi_msg.json "${{ secrets.DISCORD_WEBHOOK_ISSUES }}"
+          curl -H "Content-Type: application/json" -X POST -d @neuvi_msg.json "$DISCORD_WEBHOOK_ISSUES"
