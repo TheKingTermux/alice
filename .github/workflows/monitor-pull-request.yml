@@ -27,14 +27,27 @@ jobs:
         id: fetch_pr
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_EVENT_NAME: ${{ github.event_name }}
+          GH_PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_REVIEW_PR_NUMBER: ${{ github.event.review.pull_request.number }}
+          GH_ISSUE_NUMBER: ${{ github.event.issue.number }}
+          GH_PR_COMMITS: ${{ github.event.pull_request.commits }}
+          GH_REVIEW_PR_COMMITS: ${{ github.event.review.pull_request.commits }}
+          GH_PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          GH_REVIEW_PR_CHANGED_FILES: ${{ github.event.review.pull_request.changed_files }}
+          GH_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          GH_REVIEW_PR_HEAD_REF: ${{ github.event.review.pull_request.head.ref }}
+          GH_PR_TITLE: ${{ github.event.pull_request.title }}
+          GH_REVIEW_PR_TITLE: ${{ github.event.review.pull_request.title }}
+          GH_REPOSITORY: ${{ github.repository }}
         run: |
-          # 1. Tentukan nomor PR
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            PR_NUM="${{ github.event.pull_request.number }}"
-          elif [ "${{ github.event_name }}" = "pull_request_review" ] || [ "${{ github.event_name }}" = "pull_request_review_comment" ]; then
-            PR_NUM="${{ github.event.pull_request.number || github.event.review.pull_request.number }}"
+          # 1. Tentukan nomor PR dari data event yang diteruskan sebagai environment.
+          if [ "$GH_EVENT_NAME" = "pull_request" ]; then
+            PR_NUM="$GH_PR_NUMBER"
+          elif [ "$GH_EVENT_NAME" = "pull_request_review" ] || [ "$GH_EVENT_NAME" = "pull_request_review_comment" ]; then
+            PR_NUM="${GH_PR_NUMBER:-$GH_REVIEW_PR_NUMBER}"
           else
-            PR_NUM="${{ github.event.issue.number }}"
+            PR_NUM="$GH_ISSUE_NUMBER"
           fi
 
           echo "Mengambil dokumen audit untuk PR #$PR_NUM dari Jade Chamber..."
@@ -43,20 +56,32 @@ jobs:
           PR_DATA=$(curl -s \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/repos/${{ github.repository }}/pulls/$PR_NUM")
+            "https://api.github.com/repos/$GH_REPOSITORY/pulls/$PR_NUM")
 
           # 3. Ekstrak data dari API
           COMMITS=$(echo "$PR_DATA" | jq -r '.commits // empty')
-          [ -z "$COMMITS" ] || [ "$COMMITS" = "null" ] && COMMITS="${{ github.event.pull_request.commits || github.event.review.pull_request.commits || '1' }}"
+          if [ -z "$COMMITS" ] || [ "$COMMITS" = "null" ]; then
+            COMMITS="${GH_PR_COMMITS:-${GH_REVIEW_PR_COMMITS:-1}}"
+          fi
+          [ -n "$COMMITS" ] || COMMITS=1
 
           FILES=$(echo "$PR_DATA" | jq -r '.changed_files // empty')
-          [ -z "$FILES" ] || [ "$FILES" = "null" ] && FILES="${{ github.event.pull_request.changed_files || github.event.review.pull_request.changed_files || '1' }}"
+          if [ -z "$FILES" ] || [ "$FILES" = "null" ]; then
+            FILES="${GH_PR_CHANGED_FILES:-${GH_REVIEW_PR_CHANGED_FILES:-1}}"
+          fi
+          [ -n "$FILES" ] || FILES=1
 
           BRANCH=$(echo "$PR_DATA" | jq -r '.head.ref // empty')
-          [ -z "$BRANCH" ] || [ "$BRANCH" = "null" ] && BRANCH="${{ github.event.pull_request.head.ref || github.event.review.pull_request.head.ref || 'main' }}"
+          if [ -z "$BRANCH" ] || [ "$BRANCH" = "null" ]; then
+            BRANCH="${GH_PR_HEAD_REF:-${GH_REVIEW_PR_HEAD_REF:-main}}"
+          fi
+          [ -n "$BRANCH" ] || BRANCH=main
 
           TITLE=$(echo "$PR_DATA" | jq -r '.title // empty')
-          [ -z "$TITLE" ] || [ "$TITLE" = "null" ] && TITLE="${{ github.event.pull_request.title || github.event.review.pull_request.title || 'Proposal Transaksi PR' }}"
+          if [ -z "$TITLE" ] || [ "$TITLE" = "null" ]; then
+            TITLE="${GH_PR_TITLE:-${GH_REVIEW_PR_TITLE:-Proposal Transaksi PR}}"
+          fi
+          [ -n "$TITLE" ] || TITLE="Proposal Transaksi PR"
 
           # AMBIL STATUS MERGED LANGSUNG DARI API REST (BERSIH & AKURAT)
           API_MERGED_STATUS=$(echo "$PR_DATA" | jq -r '.merged // false')
@@ -64,18 +89,26 @@ jobs:
 
           HTML_URL=$(echo "$PR_DATA" | jq -r '.html_url // empty')
           if [ -z "$HTML_URL" ] || [ "$HTML_URL" = "null" ]; then
-            HTML_URL="${{ github.server_url }}/$GITHUB_REPOSITORY/pull/$PR_NUM"
+            HTML_URL="${GITHUB_SERVER_URL}/$GITHUB_REPOSITORY/pull/$PR_NUM"
           fi
 
-          # 4. Amankan data ke lingkungan ENV
-          echo "TOTAL_COMMITS=$COMMITS" >> $GITHUB_ENV
-          echo "CHANGED_FILES=$FILES" >> $GITHUB_ENV
-          echo "PR_BRANCH=$BRANCH" >> $GITHUB_ENV
-          echo "PR_TITLE=$TITLE" >> $GITHUB_ENV
-          echo "PR_HTML_URL=$HTML_URL" >> $GITHUB_ENV
-          echo "PR_NUMBER=$PR_NUM" >> $GITHUB_ENV
-          echo "PR_IS_MERGED=$API_MERGED_STATUS" >> $GITHUB_ENV
-          echo "PR_STATE=$API_PR_STATE" >> $GITHUB_ENV
+          # 4. Encode nilai dinamis sebagai base64 sebelum menulis ke GITHUB_ENV.
+          # Ini mencegah baris baru dari judul/branch/URL PR menginjeksi variabel baru.
+          write_env_b64() {
+            local name="$1"
+            local value="$2"
+            local encoded
+            encoded=$(printf '%s' "$value" | base64 -w 0)
+            printf '%s_B64=%s\n' "$name" "$encoded" >> "$GITHUB_ENV"
+          }
+          write_env_b64 TOTAL_COMMITS "$COMMITS"
+          write_env_b64 CHANGED_FILES "$FILES"
+          write_env_b64 PR_BRANCH "$BRANCH"
+          write_env_b64 PR_TITLE "$TITLE"
+          write_env_b64 PR_HTML_URL "$HTML_URL"
+          write_env_b64 PR_NUMBER "$PR_NUM"
+          write_env_b64 PR_IS_MERGED "$API_MERGED_STATUS"
+          write_env_b64 PR_STATE "$API_PR_STATE"
 
       - name: Atur Payload Gaya Bisnis Ningguang
         id: format
@@ -83,9 +116,10 @@ jobs:
           GH_EVENT_NAME: ${{ github.event_name }}
           GH_ACTION: ${{ github.event.action }}
           GH_REVIEW_STATE: ${{ github.event.review.state }}
-          PR_IS_MERGED: ${{ env.PR_IS_MERGED }}
         run: |
-          echo "FOOTER=💎 'Setiap transaksi harus mendatangkan nilai keuntungan bagi Liyue.'" >> $GITHUB_ENV
+          PR_IS_MERGED=$(printf '%s' "$PR_IS_MERGED_B64" | base64 --decode)
+          PR_STATE=$(printf '%s' "$PR_STATE_B64" | base64 --decode)
+          echo "FOOTER=💎 'Setiap transaksi harus mendatangkan nilai keuntungan bagi Liyue.'" >> "$GITHUB_ENV"
           INDEX=$((RANDOM % 4))
           
           # --- DEBUGGING LOG ---
@@ -141,15 +175,30 @@ jobs:
       - name: Kirim Notifikasi via JQ
         env:
           DISCORD_URL: ${{ secrets.DISCORD_WEBHOOK_PR }}
+          GH_EVENT_NAME: ${{ github.event_name }}
+          GH_ACTION: ${{ github.event.action }}
+          GH_ACTOR: ${{ github.actor }}
+          GH_REVIEW_BODY: ${{ github.event.review.body }}
+          GH_REVIEW_HTML_URL: ${{ github.event.review.html_url }}
+          GH_COMMENT_BODY: ${{ github.event.comment.body }}
+          GH_COMMENT_HTML_URL: ${{ github.event.comment.html_url }}
+          GH_SERVER_URL: ${{ github.server_url }}
         run: |
+          TOTAL_COMMITS=$(printf '%s' "$TOTAL_COMMITS_B64" | base64 --decode)
+          CHANGED_FILES=$(printf '%s' "$CHANGED_FILES_B64" | base64 --decode)
+          PR_BRANCH=$(printf '%s' "$PR_BRANCH_B64" | base64 --decode)
+          PR_TITLE=$(printf '%s' "$PR_TITLE_B64" | base64 --decode)
+          PR_HTML_URL=$(printf '%s' "$PR_HTML_URL_B64" | base64 --decode)
+          PR_NUMBER=$(printf '%s' "$PR_NUMBER_B64" | base64 --decode)
+
           if [ -z "$DISCORD_URL" ]; then
             echo "Error: DISCORD_WEBHOOK_PR kosong!"
             exit 1
           fi
 
-          EVENT_NAME="${{ github.event_name }}"
-          ACTION="${{ github.event.action }}"
-          USER_ACTOR="${{ github.actor }}"
+          EVENT_NAME="$GH_EVENT_NAME"
+          ACTION="$GH_ACTION"
+          USER_ACTOR="$GH_ACTOR"
           
           if [ "$EVENT_NAME" = "pull_request" ]; then
             if [ "$ACTION" = "synchronize" ]; then
@@ -159,18 +208,18 @@ jobs:
             fi
             TARGET_URL="$PR_HTML_URL"
           elif [ "$EVENT_NAME" = "pull_request_review" ]; then
-            COMMENT_TEXT="${{ github.event.review.body }}"
-            TARGET_URL="${{ github.event.review.html_url }}"
+            COMMENT_TEXT="$GH_REVIEW_BODY"
+            TARGET_URL="$GH_REVIEW_HTML_URL"
           else
-            COMMENT_TEXT="${{ github.event.comment.body }}"
-            TARGET_URL="${{ github.event.comment.html_url }}"
+            COMMENT_TEXT="$GH_COMMENT_BODY"
+            TARGET_URL="$GH_COMMENT_HTML_URL"
           fi
 
           if [ -z "$COMMENT_TEXT" ] || [ "$COMMENT_TEXT" = "null" ]; then
             COMMENT_TEXT="Memberikan catatan ulasan lampiran berkas..."
           fi
 
-          REPO_URL="${{ github.server_url }}/$GITHUB_REPOSITORY/tree/$PR_BRANCH"
+          REPO_URL="$GH_SERVER_URL/$GITHUB_REPOSITORY/tree/$PR_BRANCH"
           STAT_BOX="🔢 ${TOTAL_COMMITS} commits"$'\n'"📂 ${CHANGED_FILES} files"
           FORMATTED_COMMENT=$(printf '```\n%s\n```' "$COMMENT_TEXT")
 
