@@ -41,7 +41,7 @@
     "multer": "^2.2.0",
     "mysql": "^2.18.1",
     "nana-api": "^1.1.5",
-    "needle": "^3.3.1",
+    "needle": "^4.0.0",
     "nhentai-api": "^3.4.3",
     "nhentai-js": "^4.0.0",
     "node-fetch": "^3.3.2",
