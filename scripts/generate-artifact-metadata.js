@@ -70,7 +70,8 @@ function generate(root = ROOT) {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
     const stat = fs.statSync(pkgPath);
     const metadata = makeMetadata(pkgPath, stat, fs.readFileSync(pkgPath));
-    metadata.author = pkg.author || metadata.author;\n    metadata.title = pkg.name || 'Alice WhatsApp Bot';
+    metadata.author = pkg.author || metadata.author;
+    metadata.title = pkg.name || 'Alice WhatsApp Bot';
     metadata.subject = pkg.description || 'First-party WhatsApp automation application';
     metadata.keywords = [...new Set([...(pkg.keywords || []), 'Alice', 'WhatsApp', 'Node.js'])].sort();
     metadata.copyright = `Copyright (c) TheKingTermux; package license: ${pkg.license || 'unspecified'}`;
