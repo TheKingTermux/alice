@@ -16,7 +16,7 @@ function walk(dir, files = []) {
     if (entry.isDirectory() && EXCLUDED.has(entry.name)) continue;
     const file = path.join(dir, entry.name);
     if (entry.isDirectory()) walk(file, files);
-    else if (entry.isFile() && EXTENSIONS.has(path.extname(entry.name).toLowerCase()) &&
+    else if (entry.isFile() && entry.name !== 'artifact-metadata.json' && EXTENSIONS.has(path.extname(entry.name).toLowerCase()) &&
              !entry.name.endsWith('.metadata.json')) files.push(file);
   }
   return files;
