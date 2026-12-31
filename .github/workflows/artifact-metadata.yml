@@ -25,11 +25,16 @@ jobs:
         run: npm run metadata:generate
       - name: Verify schema, content identity, and signature/trust invariants
         run: npm run metadata:verify
+      - name: Package source with adjacent metadata sidecars
+        run: |
+          mkdir -p dist
+          zip -qr dist/alice-source-with-metadata.zip . -x '.git/*' 'node_modules/*' 'dist/*'
       - name: Upload metadata bundle
         uses: actions/upload-artifact@v4
         with:
           name: alice-canonical-artifact-metadata
           path: |
+            dist/*.zip
             artifact-metadata.json
             **/*.metadata.json
             !node_modules/**
