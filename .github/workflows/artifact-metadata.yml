@@ -1,4 +1,3 @@
-            dist/*.zip.metadata.json
 name: Artifact Metadata
 
 on:
@@ -36,6 +35,7 @@ jobs:
         with:
           name: alice-canonical-artifact-metadata
           path: |
+            dist/*.zip.metadata.json
             dist/*.zip
             artifact-metadata.json
             **/*.metadata.json
