@@ -1,0 +1,37 @@
+name: Artifact Metadata
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    name: Generate and validate canonical artifact metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Generate canonical sidecars and package metadata
+        run: npm run metadata:generate
+      - name: Verify schema, content identity, and signature/trust invariants
+        run: npm run metadata:verify
+      - name: Upload metadata bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: alice-canonical-artifact-metadata
+          path: |
+            artifact-metadata.json
+            **/*.metadata.json
+            !node_modules/**
+          if-no-files-found: error
+          retention-days: 30
