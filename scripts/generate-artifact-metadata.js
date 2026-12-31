@@ -61,7 +61,8 @@ function generate(root = ROOT) {
     const bytes = fs.readFileSync(file);
     const metadata = makeMetadata(file, stat, bytes);
     const target = `${file}.metadata.json`;
-    fs.writeFileSync(target, `${JSON.stringify(metadata, null, 2)}\n`, { encoding: 'utf8', mode: 0o644 });
+    fs.writeFileSync(target, `${JSON.stringify(metadata, null, 2)}
+`, { encoding: 'utf8', mode: 0o644 });
     generated++;
   }
   const pkgPath = path.join(root, 'package.json');
@@ -69,7 +70,7 @@ function generate(root = ROOT) {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
     const stat = fs.statSync(pkgPath);
     const metadata = makeMetadata(pkgPath, stat, fs.readFileSync(pkgPath));
-    metadata.title = pkg.name || 'Alice WhatsApp Bot';
+    metadata.author = pkg.author || metadata.author;\n    metadata.title = pkg.name || 'Alice WhatsApp Bot';
     metadata.subject = pkg.description || 'First-party WhatsApp automation application';
     metadata.keywords = [...new Set([...(pkg.keywords || []), 'Alice', 'WhatsApp', 'Node.js'])].sort();
     metadata.copyright = `Copyright (c) TheKingTermux; package license: ${pkg.license || 'unspecified'}`;
