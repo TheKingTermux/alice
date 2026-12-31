@@ -14,7 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const EXCLUDED = new Set(['.git', 'node_modules', 'coverage', 'dist', 'build', '.cache']);
 const EXTENSIONS = new Set([
   '.js', '.cjs', '.mjs', '.json', '.bat', '.cmd', '.ps1', '.psm1',
-  '.yml', '.yaml', '.md', '.html', '.css', '.py', '.sh', '.toml'
+  '.yml', '.yaml', '.md', '.html', '.css', '.py', '.sh', '.toml', '.txt', '.patch', '.diff', '.lock',\n  '.kt', '.kts', '.cpp', '.h', '.hpp', '.c', '.cs', '.ts', '.java', '.go', '.rs', '.rb', '.php',\n  '.sql', '.swift', '.lua', '.dart', '.vue', '.svelte', '.jsx', '.tsx', '.gradle', '.ini', '.cfg',\n  '.properties', '.iss', '.def', '.rc'
 ]);
 const SCHEMA = 'org.thekingtermux.artifact-metadata';
 
