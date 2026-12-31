@@ -17,3 +17,25 @@ Cara penggunaan bot ini
 - setelah selesai, silahkan ketik "npm start" untuk menjalankan botnya
 - Jika sudah berjalan, silahkan tunggu hingga muncul BarCode dalam CMD //note:Koneksi Internet Harus Bagus Agar Tidak Time Out//
 - Done
+
+
+## Metadata artefak
+
+Alice memakai skema metadata kanonis yang sama dengan proyek first-party TheKingTermux:
+`org.thekingtermux.artifact-metadata` versi 1.
+
+Metadata mencakup Author, Owner, Title, Subject, Created, Modified, Keywords, Copyright,
+Archive ID, Signature Status, dan Trust Status. Source file memperoleh sidecar
+`<nama-file>.metadata.json`; paket aplikasi memperoleh `artifact-metadata.json`.
+
+Jalankan:
+
+```bash
+npm run metadata:generate
+npm run metadata:verify
+# atau keduanya:
+npm run metadata:check
+```
+
+Source yang belum ditandatangani akan tetap ditandai `unsigned` dan `not_applicable`.
+Generator tidak mengklaim file memiliki signature valid atau publisher tepercaya.
