@@ -1,3 +1,4 @@
+            dist/*.zip.metadata.json
 name: Artifact Metadata
 
 on:
@@ -29,6 +30,7 @@ jobs:
         run: |
           mkdir -p dist
           zip -qr dist/alice-source-with-metadata.zip . -x '.git/*' 'node_modules/*' 'dist/*'
+          node -e "const fs=require('node:fs'),path=require('node:path'),g=require('./scripts/generate-artifact-metadata'); const file=path.resolve('dist/alice-source-with-metadata.zip'); const meta=g.makeMetadata(file,fs.statSync(file),fs.readFileSync(file)); fs.writeFileSync(file+'.metadata.json',JSON.stringify(meta,null,2)+'\\n');"
       - name: Upload metadata bundle
         uses: actions/upload-artifact@v4
         with:
