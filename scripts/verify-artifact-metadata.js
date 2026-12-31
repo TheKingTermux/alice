@@ -8,7 +8,7 @@ const { SCHEMA } = require('./generate-artifact-metadata');
 
 const ROOT = path.resolve(__dirname, '..');
 const EXCLUDED = new Set(['.git', 'node_modules', 'coverage', 'dist', 'build', '.cache']);
-const EXTENSIONS = new Set(['.js', '.cjs', '.mjs', '.json', '.bat', '.cmd', '.ps1', '.psm1', '.yml', '.yaml', '.md', '.html', '.css', '.py', '.sh', '.toml']);
+const EXTENSIONS = new Set(['.js', '.cjs', '.mjs', '.json', '.bat', '.cmd', '.ps1', '.psm1', '.yml', '.yaml', '.md', '.html', '.css', '.py', '.sh', '.toml', '.txt', '.patch', '.diff', '.lock', '.kt', '.kts', '.cpp', '.h', '.hpp', '.c', '.cs', '.ts', '.java', '.go', '.rs', '.rb', '.php', '.sql', '.swift', '.lua', '.dart', '.vue', '.svelte', '.jsx', '.tsx', '.gradle', '.ini', '.cfg', '.properties', '.iss', '.def', '.rc']);
 const REQUIRED = ['author', 'owner', 'title', 'subject', 'created', 'modified', 'keywords', 'copyright', 'archive_id', 'signature', 'trust'];
 
 function walk(dir, files = []) {
